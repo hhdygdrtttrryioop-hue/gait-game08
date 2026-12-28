@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gait Lab Games</title>
+<style>
+:root{--bg:#0d2b45;--card:#fff;--ink:#102a43;--hot:#ff6b4a;--sun:#ffd23f;--ok:#1b9e77;--no:#d1345b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#fff;font:16px/1.45 Trebuchet MS,system-ui,sans-serif;padding:14px;max-width:640px;margin:auto}
+h1{font-size:2rem;margin:.2em 0}h2{margin:.2em 0}
+.card{background:var(--card);color:var(--ink);border-radius:14px;padding:14px;margin:12px 0}
+button,input,select{font:inherit;padding:11px 14px;border-radius:10px;border:2px solid var(--ink);background:#fff;color:var(--ink)}
+button{cursor:pointer;font-weight:bold}button:disabled{cursor:default}
+.go{background:var(--sun)}.opt{display:block;width:100%;margin:8px 0;text-align:left}
+.opt.ok{background:var(--ok);color:#fff}.opt.no{background:var(--no);color:#fff}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.board{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tile{aspect-ratio:1;background:#1c486b;border-radius:10px;font-size:.8rem;padding:4px;overflow:hidden}
+.tile:nth-child(3n){background:#285f86}.tile:last-child{background:var(--hot)}
+.door{display:inline-block;width:18%;margin:1%;text-align:center;padding:12px 0;border-radius:40px 40px 4px 4px;background:#6b4226;color:#fff;font-size:1.4rem}
+.door.open{background:var(--ok)}
+</style></head><body>
+<h1>Gait Lab Games</h1>
+<div id="app"></div>
+<script>
+// [question, correct answer, wrong, wrong]
+const Q=[
+[["Which electrodes record deep muscles?","Fine wire","Surface","Footswitches"],
+["A main problem of surface EMG is","Muscle cross-talk","Pain on insertion","Needing a licence"],
+["Active electrodes have","A built-in amplifier","A built-in camera","A needle tip"],
+["EMG can NOT distinguish","Concentric from eccentric contraction","Muscle on from muscle off","Early from late onset"]],
+[["Full-wave rectification","Makes negative voltages positive","Removes all positive voltages","Measures joint angles"],
+["A linear envelope comes from","Low-pass filtering the rectified signal","High-pass filtering the raw signal","Doubling the raw signal"],
+["Continuous EMG is uninterrupted for at least","90% of the gait cycle","50% of the gait cycle","5% of the gait cycle"],
+["Curtailed activity means","Early termination of EMG","Onset before normal","Stance and swing reversed"]],
+[["In the Harris mat, the highest pressure falls under the","Lowest ridge","Highest ridge","Edge light"],
+["On a pedograph, higher pressure looks","Darker","Lighter","Unchanged"],
+["An in-shoe system from the book is","Pedar","Treadmill","Calorimeter"],
+["Compared with fixed plates, in-shoe devices have","Lower resolution","Higher resolution","No need for sensors"]],
+[["Calorimetry measures","O2 consumed and CO2 produced","Plantar pressure","Muscle voltage"],
+["A treadmill measures which GRF component?","Vertical","Medio-lateral","Antero-posterior"],
+["Which system tracks movement digitally?","Motion capture","Glass plate","Electromyography"],
+["Plantar pressure study is very useful in","Diabetic neuropathy","Colour blindness","Asthma"]],
+[["The 4-Meter Walk Test assesses","Gait speed","Gait endurance","Fear of falling"],
+["The 6-Minute Walk Test assesses","Gait endurance","Gait speed","Leg strength"],
+["The Timed Up and Go assesses","Functional mobility","Plantar pressure","Muscle timing"],
+["Observational gait analysis is popular because it is","Simple and low cost","Fully objective","Highly sensitive"]]];
+const rooms=["EMG room","Signal room","Pressure floor","Gait lab","Clinic exit"],colors=["#ff6b4a","#1b9e77","#7b5cd6","#e0a100","#2680c2","#d1345b"];
+const app=document.getElementById("app"),$=i=>document.getElementById(i);
+let mode,teams=[],turn,left,timer,pool,room,solved;
+const esc=s=>s.replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+
+function menu(){clearInterval(timer);mode=location.hash.slice(1);
+ if(mode!="board"&&mode!="escape"){app.innerHTML=`<div class="card"><p>EMG, foot pressure, gait lab and clinical tests (pages 59–65).</p><a href="#board"><button class="go">Board game</button></a> <a href="#escape"><button class="go">Escape room</button></a></div>`;return}
+ teams=[];setup()}
+function setup(){app.innerHTML=`<div class="card"><h2>${mode=="board"?"Board game":"Escape room"}</h2>
+<p>${mode=="board"?"Answer right to roll and move. First to the finish wins. When time ends, the most points wins.":"Open 5 doors together before time runs out. The team with the most points wins."}</p>
+<div class="bar"><input id="nm" placeholder="Team name" maxlength="20"><button onclick="addTeam()">Create team</button></div>
+<p>${teams.map((t,i)=>`<b style="color:${colors[i]}">● ${esc(t.n)}</b>`).join(" &nbsp; ")}</p>
+<div class="bar"><label>Time <select id="dur"><option value="300">5 minutes</option><option value="600" selected>10 minutes</option><option value="900">15 minutes</option></select></label>
+<button class="go" onclick="start()" ${teams.length?"":"disabled"}>Start game</button><a href="#" style="color:inherit">Back</a></div></div>`}
+function addTeam(){const n=$("nm").value.trim();if(n&&teams.length<6){teams.push({n,p:0,s:0});setup();$("nm").focus()}}
+function start(){left=+$("dur").value;turn=0;room=0;solved=0;pool=[];
+ app.innerHTML=`<div class="bar"><h2 id="clock"></h2><button onclick="menu()">Restart</button></div><div id="top"></div><div id="play"></div>`;
+ const end=Date.now()+left*1000;
+ const tick=()=>{left=Math.max(0,Math.round((end-Date.now())/1000));$("clock").textContent="⏱ "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0");if(!left)finish("Time is up")};
+ timer=setInterval(tick,500);draw();ask();tick()}
+function draw(){
+ let h=`<p>${teams.map((t,i)=>`<b>${i==turn?"▶ ":""}<span style="color:${colors[i]}">●</span> ${esc(t.n)}: ${t.p}</b>`).join(" &nbsp; ")}</p>`;
+ if(mode=="board")h+=`<div class="board">${Array.from({length:20},(_,i)=>`<div class="tile">${i==19?"Finish":i?i+1:"Start"}<div>${teams.map((t,j)=>t.s==i?`<span style="color:${colors[j]};font-size:1.3rem">●</span>`:"").join("")}</div></div>`).join("")}</div>`;
+ else h+=rooms.map((r,i)=>`<span class="door ${i<room?"open":""}">${i<room?"🔓":"🔒"}</span>`).join("")+`<p>${rooms[room]||""}: ${solved}/2 correct answers to open</p>`;
+ $("top").innerHTML=h}
+function ask(){
+ if(!pool.length)pool=shuffle(mode=="board"?Q.flat():Q[room]);
+ const q=pool.pop(),opts=shuffle(q.slice(1));
+ $("play").innerHTML=`<div class="card"><b>${esc(teams[turn].n)}</b><p>${q[0]}</p>${opts.map(o=>`<button class="opt">${o}</button>`).join("")}<div id="fb"></div></div>`;
+ const bs=[...document.querySelectorAll(".opt")];
+ bs.forEach(b=>b.onclick=()=>{
+  const right=b.textContent==q[1],t=teams[turn];let msg="Not quite. Answer: "+q[1];
+  bs.forEach(x=>{x.disabled=true;if(x.textContent==q[1])x.classList.add("ok")});
+  if(!right)b.classList.add("no");
+  else{t.p+=10;msg="Correct! +10 points";
+   if(mode=="board"){const d=1+Math.floor(Math.random()*4);t.s=Math.min(19,t.s+d);msg+=`, move ${d}`}
+   else if(++solved==2){room++;solved=0;pool=[];msg+=". The door opens!"}}
+  draw();
+  $("fb").innerHTML=`<p>${msg}</p><button class="go" id="nx">Next</button>`;
+  $("nx").onclick=()=>{
+   if(mode=="board"&&t.s==19)return finish(t.n+" reached the finish",t);
+   if(mode=="escape"&&room==5)return finish("You escaped!");
+   turn=(turn+1)%teams.length;draw();ask()}})}
+function finish(title,w){clearInterval(timer);
+ const r=[...teams].sort((a,b)=>b.p-a.p),top=w?[w]:r.filter(t=>t.p==r[0].p);
+ $("play").innerHTML=`<div class="card"><h2>${esc(title)}</h2><p>🏆 ${top.map(t=>esc(t.n)).join(" and ")}</p>${r.map(t=>`<p>${esc(t.n)}: ${t.p} points</p>`).join("")}<button class="go" onclick="menu()">Play again</button></div>`}
+onhashchange=menu;menu();
+</script></body></html>
